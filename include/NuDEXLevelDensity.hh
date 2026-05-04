@@ -6,8 +6,6 @@
 #include <fstream>
 #include <cmath>
 
-#include "NuDEXRandom.hh"
-
 //Level densities as they are defined in the RIPL-3 manual
 
 //LDTYPE=1,2,3 --> Back-Shifted-Fermi-Gas model, Constant Temperature, Back-shifted: Egidy
@@ -26,7 +24,12 @@ public:
   int ReadLDParameters(const char* dirname,const char* inputfname=0,const char* defaultinputfname=0);
   int CalculateLDParameters_BSFG(const char* dirname);
   int SearchLDParametersInInputFile(const char* inputfname);
-  void GetSnD0I0Vals(double &aSn,double &aD0,double &aI0){aSn=Sn; aD0=D0; aI0=I0;}
+  double GetSn(){return Sn;}
+  double GetD0(){return D0;}
+  double GetI0(){return I0;}
+  void SetSn(double val){Sn=val;}
+  void SetD0(double val){D0=val;}
+  void SetI0(double val){I0=val;}
 
   int GetLDType(){return LDType;}
   double GetNucleusTemperature(double ExcEnergy);

@@ -27,7 +27,7 @@ double NuDEXRandom::Exp(double tau){
 double NuDEXRandom::Gaus(double mean,double sigma){
   return theRandom->Gaus(mean,sigma);
 }
-int NuDEXRandom::Poisson(double mean){
+long NuDEXRandom::Poisson(double mean){
   return theRandom->Poisson(mean);
 }
 //==============================================================================
@@ -65,7 +65,7 @@ double NuDEXRandom::Uniform(double Xmin,double Xmax){
   return theRandFlat->fire(Xmin,Xmax);
 }
 unsigned int NuDEXRandom::Integer(unsigned int IntegerMax){
-  return theRandFlat->fireInt(IntegerMax); //bikerful!!!
+  return (unsigned int)theRandFlat->fireInt(IntegerMax); //bikerful!!!
 }
 double NuDEXRandom::Exp(double tau){
   return theRandExponential->fire(tau);
@@ -73,7 +73,7 @@ double NuDEXRandom::Exp(double tau){
 double NuDEXRandom::Gaus(double mean,double sigma){
   return theRandGauss->fire(mean,sigma);
 }
-int NuDEXRandom::Poisson(double mean){
+long NuDEXRandom::Poisson(double mean){
   return theRandPoisson->fire(mean);
 }
 //==============================================================================

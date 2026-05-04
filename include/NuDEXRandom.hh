@@ -45,7 +45,7 @@ public:
   unsigned int Integer(unsigned int IntegerMax);
   double Exp(double tau);
   double Gaus(double mean=0,double sigma=1);
-  int Poisson(double mean);
+  long Poisson(double mean);
 
 private:
 

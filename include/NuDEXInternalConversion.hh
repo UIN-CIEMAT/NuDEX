@@ -41,15 +41,15 @@ private:
 
 
 private:
-  int theZ,NShells;
+  int theZ=0,NShells=0;
   double BindingEnergy[ICC_MAXNSHELLS];
   double *Eg[ICC_MAXNSHELLS],*Icc_E[ICC_NMULTIP][ICC_MAXNSHELLS],*Icc_M[ICC_NMULTIP][ICC_MAXNSHELLS];
   int np[ICC_MAXNSHELLS];
   std::string OrbitalName[ICC_MAXNSHELLS];
-  NuDEXRandom* theRandom4;  
+  NuDEXRandom* theRandom4=0;  
 
 public:
-  int Ne,Ng;
+  int Ne=0,Ng=0;
   double Eele[100],Egam[100];
 };
 

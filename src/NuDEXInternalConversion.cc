@@ -51,7 +51,6 @@ bool NuDEXInternalConversion::SampleInternalConversion(double Ene,int multipolar
     double cumul=0;
     for(int i=1;i<NShells;i++){
       cumul+=GetICC(Ene,multipolarity,i);
-      //std::cout<<Ene<<"  "<<multipolarity<<"  "<<i<<"  "<<GetICC(Ene,multipolarity,i)<<"  "<<rand-1<<std::endl;
       if(cumul>=rand || multipolarity==0){ //then is this orbital
 	Ne=1;
 	Eele[0]=Ene-BindingEnergy[i];
@@ -63,6 +62,7 @@ bool NuDEXInternalConversion::SampleInternalConversion(double Ene,int multipolar
 	    std::cout<<j<<"  "<<GetICC(Ene,multipolarity,j)<<std::endl;
 	  }
 	  Eele[0]=0;
+	  return false;
 	}
 	return true;
       }
@@ -89,18 +89,18 @@ void NuDEXInternalConversion::FillElectronHole(int i_shell){
   if(i_shell==1){ //K-shell
     //Hubbell et al. (1994) formula for the fluorescence yield:
     double C0=0.0370,C1=0.03112,C2=5.44e-5,C3=-1.25e-6;
-    double w_fac=pow(C0+C1*theZ+C2*theZ*theZ+C3*theZ*theZ*theZ,4);
-    fluoyield=w_fac/(1.+w_fac);
+    double w_fac=std::pow(C0+C1*theZ+C2*theZ*theZ+C3*theZ*theZ*theZ,4);
+    if(w_fac>0){fluoyield=w_fac/(1.+w_fac);}
   }
   else if(i_shell>=2 && i_shell<=4){ //L-shell
     //Hubbell et al. (1994) formula for the fluorescence yield:
     if(theZ>=3 && theZ<=36){
-      fluoyield=1.939e-8*pow(theZ,3.8874);
+      fluoyield=1.939e-8*std::pow(theZ,3.8874);
     }
     else if(theZ>36){
       double C0=0.17765,C1=0.00298937,C2=8.91297e-5,C3=-2.67184e-7;
-      double w_fac=pow(C0+C1*theZ+C2*theZ*theZ+C3*theZ*theZ*theZ,4);
-      fluoyield=w_fac/(1.+w_fac);
+      double w_fac=std::pow(C0+C1*theZ+C2*theZ*theZ+C3*theZ*theZ*theZ,4);
+      if(w_fac>0){fluoyield=w_fac/(1.+w_fac);}
     }
   }
 
@@ -173,7 +173,6 @@ double NuDEXInternalConversion::GetICC(double Ene,int multipolarity,int i_shell)
 
 NuDEXInternalConversion::NuDEXInternalConversion(int Z){
   theZ=Z;
-  NShells=0;
   for(int i=0;i<ICC_MAXNSHELLS;i++){
     Eg[i]=0; np[i]=0;  BindingEnergy[i]=0;
     for(int j=0;j<ICC_NMULTIP;j++){
@@ -206,12 +205,12 @@ void NuDEXInternalConversion::PrintICC(std::ostream &out){
   out<<" Total calculated from the sum of the partials:"<<std::endl;
   out<<"     E_g         E1          E2          E3          E4          E5          M1          M2          M3          M4          M5 "<<std::endl;
   for(int j=0;j<np[NShells];j++){
-    sprintf(word,"%10.4g",Eg[NShells][j]); out<<word;
+    snprintf(word,1000,"%10.4g",Eg[NShells][j]); out<<word;
     for(int k=0;k<ICC_NMULTIP;k++){
-      sprintf(word,"  %10.4g",Icc_E[k][NShells][j]); out<<word;
+      snprintf(word,1000,"  %10.4g",Icc_E[k][NShells][j]); out<<word;
     }
     for(int k=0;k<ICC_NMULTIP;k++){
-      sprintf(word,"  %10.4g",Icc_M[k][NShells][j]); out<<word;
+      snprintf(word,1000,"  %10.4g",Icc_M[k][NShells][j]); out<<word;
     }
     out<<std::endl;
   }
@@ -221,12 +220,12 @@ void NuDEXInternalConversion::PrintICC(std::ostream &out){
     out<<" Binding energy = "<<BindingEnergy[i]<<" MeV -  OrbitalName = "<<OrbitalName[i]<<" -  np = "<<np[i]<<std::endl;
     out<<"     E_g         E1          E2          E3          E4          E5          M1          M2          M3          M4          M5 "<<std::endl;
     for(int j=0;j<np[i];j++){
-      sprintf(word,"%10.4g",Eg[i][j]); out<<word;
+      snprintf(word,1000,"%10.4g",Eg[i][j]); out<<word;
       for(int k=0;k<ICC_NMULTIP;k++){
-	sprintf(word,"  %10.4g",Icc_E[k][i][j]); out<<word;
+	snprintf(word,1000,"  %10.4g",Icc_E[k][i][j]); out<<word;
       }
       for(int k=0;k<ICC_NMULTIP;k++){
-	sprintf(word,"  %10.4g",Icc_M[k][i][j]); out<<word;
+	snprintf(word,1000,"  %10.4g",Icc_M[k][i][j]); out<<word;
       }
       out<<std::endl;
     }
@@ -391,9 +390,9 @@ double NuDEXInternalConversion::Interpolate(double val,int npoints,double* x,dou
   }
 
   //log(y)=a0+a1*log(x)
-  double a1=log(y[i_interp+1]/y[i_interp])/log(x[i_interp+1]/x[i_interp]);
-  double a0=log(y[i_interp])-a1*log(x[i_interp]);
+  double a1=std::log(y[i_interp+1]/y[i_interp])/std::log(x[i_interp+1]/x[i_interp]);
+  double a0=std::log(y[i_interp])-a1*std::log(x[i_interp]);
 
-  double result=exp(a0+a1*log(val));
+  double result=std::exp(a0+a1*std::log(val));
   return result;
 }

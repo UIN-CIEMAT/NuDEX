@@ -1,5 +1,6 @@
 
 
+#include "NuDEXRandom.hh"
 #include "NuDEXLevelDensity.hh"
 
 
@@ -15,7 +16,7 @@ NuDEXLevelDensity::NuDEXLevelDensity(int aZ,int aA,int ldtype){
   }
   HasData=false;
 
-  Sn=-1; D0=-1; I0=-1000;
+  Sn=-1000; D0=-1000; I0=-1000;
   Ed=0; 
   ainf_ldpar=0; gamma_ldpar=0; dW_ldpar=0; Delta_ldpar=0; T_ldpar=0; E0_ldpar=0; Ex_ldpar=0;
 }
@@ -23,16 +24,16 @@ NuDEXLevelDensity::NuDEXLevelDensity(int aZ,int aA,int ldtype){
 
 int NuDEXLevelDensity::ReadLDParameters(const char* dirname,const char* inputfname,const char* defaultinputfname){
 
-  char fname[100];
+  std::string fname(dirname);
   if(LDType==1 || LDType==3){ // Back-Shifted-Fermi-Gas model
-    sprintf(fname,"%s/LevelDensities/level-densities-bfmeff.dat",dirname);
+    fname.append("/LevelDensities/level-densities-bfmeff.dat");
   }
   else{ //  Constant Temperature
-    sprintf(fname,"%s/LevelDensities/level-densities-ctmeff.dat",dirname);
+    fname.append("/LevelDensities/level-densities-ctmeff.dat");
   }
   double EL=0,EU=0;
   
-  std::ifstream in(fname);
+  std::ifstream in(fname.c_str());
   if(!in.good()){
     std::cout<<" ######## Error opening file "<<fname<<" ########"<<std::endl;
     NuDEXException(__FILE__,std::to_string(__LINE__).c_str(),"##### Error in NuDEX #####");
@@ -40,8 +41,6 @@ int NuDEXLevelDensity::ReadLDParameters(const char* dirname,const char* inputfna
   int aZ,aA;
   char word[200];
   in.ignore(10000,'\n');
-
-  //std::cout<<" LDType="<<LDType<<"  "<<fname<<"  "<<Z_Int<<"  "<<A_Int<<std::endl;
 
   while(in>>aZ>>aA){
     if(aZ==Z_Int && aA==A_Int){
@@ -106,18 +105,18 @@ int NuDEXLevelDensity::CalculateLDParameters_BSFG(const char* dirname){
   double n_par=0;
   if((Z_Int%2)==1 && ((A_Int-Z_Int)%2)==1){n_par=-1;} //odd-odd (impar-impar)
   if((Z_Int%2)==0 && ((A_Int-Z_Int)%2)==0){n_par=1;} //even-even (par-par)
-  Delta_ldpar=n_par*12/sqrt(A_mass)+delta;
+  Delta_ldpar=n_par*12/std::sqrt(A_mass)+delta;
 
   //ainf_ldpar: Eq. 52 of RIPL-3:
-  ainf_ldpar=alpha*A_Int+beta*pow(A_mass,2./3.);
+  ainf_ldpar=alpha*A_Int+beta*std::pow(A_mass,2./3.);
 
   //gamma_ldpar: Eq. 53 of RIPL-3:
-  gamma_ldpar=gamma0/pow(A_mass,1./3.);
+  gamma_ldpar=gamma0/std::pow(A_mass,1./3.);
 
   //dW_ldpar --> from data file
-  char fname[100];
-  sprintf(fname,"%s/LevelDensities/shellcor-ms.dat",dirname);
-  std::ifstream in(fname);
+  std::string fname(dirname);
+  fname.append("/LevelDensities/shellcor-ms.dat");
+  std::ifstream in(fname.c_str());
   if(!in.good()){
     std::cout<<" ######## Error opening file "<<fname<<" ########"<<std::endl;
     NuDEXException(__FILE__,std::to_string(__LINE__).c_str(),"##### Error in NuDEX #####");
@@ -193,7 +192,7 @@ void NuDEXLevelDensity::PrintParametersInInputFileFormat(std::ostream &out){
 
   out<<"LDPARAMETERS"<<std::endl;
   out<<LDType<<std::endl;
-  out.precision(15);
+  std::streamsize oldprc=out.precision(15);
   if(LDType==1){
     out<<dW_ldpar<<"  "<<gamma_ldpar<<"  "<<ainf_ldpar<<"  "<<Delta_ldpar<<std::endl;
   }
@@ -203,6 +202,7 @@ void NuDEXLevelDensity::PrintParametersInInputFileFormat(std::ostream &out){
   else if(LDType==3){
     out<<ainf_ldpar<<"  "<<Delta_ldpar<<std::endl;
   }
+  out.precision(oldprc);
   out<<std::endl;
   
 }
@@ -220,17 +220,16 @@ double NuDEXLevelDensity::GetNucleusTemperature(double ExcEnergy){
 
   double Uval=ExcEnergy-Delta_ldpar;
   if(Uval<=0){return 0;}
-  double a_ldpar=ainf_ldpar*(1.+dW_ldpar/Uval*(1.-exp(-gamma_ldpar*Uval)));
+  double a_ldpar=ainf_ldpar*(1.+dW_ldpar/Uval*(1.-std::exp(-gamma_ldpar*Uval)));
   if(LDType==3){
     a_ldpar=ainf_ldpar;
   }
-  return sqrt(Uval/a_ldpar);
+  return std::sqrt(Uval/a_ldpar);
 
 
 }
 
 
-//Gilbert-Cameron:
 double NuDEXLevelDensity::GetLevelDensity(double ExcEnergy,double spin,bool ,bool TotalLevelDensity){
 
   if(!HasData){
@@ -242,17 +241,18 @@ double NuDEXLevelDensity::GetLevelDensity(double ExcEnergy,double spin,bool ,boo
     return 0;
   }
 
+  double minUval=0.1; //Uval cannot be <=0, for the moment ...
   double Uval=ExcEnergy-Delta_ldpar;
-  if(Uval<0){Uval=1.e-6;}
+  if(Uval<minUval){Uval=minUval;}
 
   //----------------------------------------------------------------
   // Back shifted: von Egidy et al., NP A481 (1988) 189
   if(LDType==3){
-    double sig2=0.0888*pow(A_mass,2./3.)*sqrt(ainf_ldpar*Uval);
-    double sig=sqrt(sig2);
-    double rho=0.05893*exp(2.*sqrt(ainf_ldpar*Uval))/sig/pow(ainf_ldpar,0.25)/pow(Uval,1.25);
+    double sig2=0.0888*std::pow(A_mass,2./3.)*std::sqrt(ainf_ldpar*Uval);
+    double sig=std::sqrt(sig2);
+    double rho=0.05893*std::exp(2.*std::sqrt(ainf_ldpar*Uval))/sig/std::pow(ainf_ldpar,0.25)/std::pow(Uval,1.25);
     double xj2=(spin+0.5)*(spin+0.5);
-    double fj=(2.*spin+1.)/2./sig2*exp(-xj2/2./sig2);
+    double fj=(2.*spin+1.)/2./sig2*std::exp(-xj2/2./sig2);
     return 0.5*fj*rho;
   }
   //----------------------------------------------------------------
@@ -260,12 +260,12 @@ double NuDEXLevelDensity::GetLevelDensity(double ExcEnergy,double spin,bool ,boo
 
   //--------------------------------------------------------------------------------
   //statistical factor from eq. 39 of RIPL-3 manual, and sigma2 from eqs. 57-60
-  double Uval_Sn=Sn-Delta_ldpar;
-  double a_ldpar=ainf_ldpar*(1.+dW_ldpar/Uval*(1.-exp(-gamma_ldpar*Uval)));
-  double a_ldpar_Sn=ainf_ldpar*(1.+dW_ldpar/Uval_Sn*(1.-exp(-gamma_ldpar*Uval_Sn)));
-  double sigma2_f=0.01389*pow(A_mass,5./3.)/ainf_ldpar*sqrt(a_ldpar*Uval);
-  double sigma2_f_Sn=0.01389*pow(A_mass,5./3.)/ainf_ldpar*sqrt(a_ldpar_Sn*Uval);
-  double sigma2_d=(0.83*pow(A_mass,0.26))*(0.83*pow(A_mass,0.26));
+  double Uval_Sn=Sn-Delta_ldpar; if(Uval_Sn<minUval){Uval_Sn=minUval;}
+  double a_ldpar=ainf_ldpar*(1.+dW_ldpar/Uval*(1.-std::exp(-gamma_ldpar*Uval)));
+  double a_ldpar_Sn=ainf_ldpar*(1.+dW_ldpar/Uval_Sn*(1.-std::exp(-gamma_ldpar*Uval_Sn)));
+  double sigma2_f=0.01389*std::pow(A_mass,5./3.)/ainf_ldpar*std::sqrt(a_ldpar*Uval);
+  double sigma2_f_Sn=0.01389*std::pow(A_mass,5./3.)/ainf_ldpar*std::sqrt(a_ldpar_Sn*Uval_Sn);
+  double sigma2_d=(0.83*std::pow(A_mass,0.26))*(0.83*std::pow(A_mass,0.26));
 
   double sigma2;
   if(ExcEnergy<=Ed){
@@ -277,7 +277,7 @@ double NuDEXLevelDensity::GetLevelDensity(double ExcEnergy,double spin,bool ,boo
   else{
     sigma2=sigma2_f;
   }
-  double statfactor=1./2.*(2.*spin+1.)/(2.*sigma2)*exp(-(spin+1/2.)*(spin+1/2.)/2./sigma2);
+  double statfactor=1./2.*(2.*spin+1.)/(2.*sigma2)*std::exp(-(spin+1/2.)*(spin+1/2.)/2./sigma2);
   if(TotalLevelDensity==true){
     statfactor=1;
   }
@@ -285,13 +285,13 @@ double NuDEXLevelDensity::GetLevelDensity(double ExcEnergy,double spin,bool ,boo
 
   //CT + BSFG: Gilbert & Cameron, Can.J.Phys. 43 (1965) 1446
   if(LDType==2 && ExcEnergy<Ex_ldpar){
-    double totalrho=exp((ExcEnergy-E0_ldpar)/T_ldpar)/T_ldpar;
+    double totalrho=std::exp((ExcEnergy-E0_ldpar)/T_ldpar)/T_ldpar;
     return totalrho*statfactor;
   }
 
   //Else: BSFGM (LDType==1 or ExcEnergy>Ex_ldpar)
-  double rhotot_f=1./sqrt(2.*sigma2)/12.*exp(2.*sqrt(a_ldpar*Uval))/pow(a_ldpar,1./4.)/pow(Uval,5./4.);
-  double rhotot_0=exp(1.)*a_ldpar/12./sqrt(sigma2)*exp(a_ldpar*Uval);
+  double rhotot_f=1./std::sqrt(2.*sigma2)/12.*std::exp(2.*std::sqrt(a_ldpar*Uval))/std::pow(a_ldpar,1./4.)/std::pow(Uval,5./4.);
+  double rhotot_0=std::exp(1.)*a_ldpar/12./std::sqrt(sigma2)*std::exp(a_ldpar*Uval);
   double totalrho=1./(1./rhotot_f+1./rhotot_0);
 
   return totalrho*statfactor;
@@ -331,8 +331,8 @@ double NuDEXLevelDensity::Integrate(double Emin,double Emax,double spin,bool par
   int nb=1000;
   double Integral=0,x1,x2,y1,y2;
   for(int i=0;i<nb;i++){
-    x1=Emin+(Emax-Emin)*i/(double)(nb-1.);
-    x2=Emin+(Emax-Emin)*(i+1.)/(double)(nb-1.);
+    x1=Emin+(Emax-Emin)*i/(double)nb;
+    x2=Emin+(Emax-Emin)*(i+1.)/(double)nb;
     y1=GetLevelDensity(x1,spin,parity);
     y2=GetLevelDensity(x2,spin,parity);
     Integral+=(y1+y2)/2.*(x2-x1);

@@ -1,28 +1,31 @@
 
+#include "NuDEXRandom.hh"
 #include "NuDEXPSF.hh"
 
 
 NuDEXPSF::NuDEXPSF(int aZ,int aA){
   Z_Int=aZ;
   A_Int=aA;
-  nR_E1=0; nR_M1=0; nR_E2=0;
-  x_E1=0; y_E1=0;
-  x_M1=0; y_M1=0;
-  x_E2=0; y_E2=0;
+  nR_E1= nR_M1= nR_E2=0;
+  np_E1= np_M1= np_E2=0;
+  x_E1= y_E1=nullptr;
+  x_M1= y_M1=nullptr;
+  x_E2= y_E2=nullptr;
   E1_normFac=-1; M1_normFac=-1; E2_normFac=-1;
   NormEmin=0; NormEmax=6; //Integral between 0 and 6 MeV
   ScaleFactor_E1=1;
   ScaleFactor_M1=1;
   ScaleFactor_E2=1;
+  theLD=nullptr;
 }
 
 NuDEXPSF::~NuDEXPSF(){
-  if(x_E1!=0){delete [] x_E1;}
-  if(y_E1!=0){delete [] y_E1;}
-  if(x_M1!=0){delete [] x_M1;}
-  if(y_M1!=0){delete [] y_M1;}
-  if(x_E2!=0){delete [] x_E2;}
-  if(y_E2!=0){delete [] y_E2;}
+  delete [] x_E1;
+  delete [] y_E1;
+  delete [] x_M1;
+  delete [] y_M1;
+  delete [] x_E2;
+  delete [] y_E2;
 }
 
 
@@ -33,7 +36,7 @@ int NuDEXPSF::Init(const char* dirname,NuDEXLevelDensity* aLD,const char* inputf
 
   //Three options: very detailed model, if not --> gdr-parameters&errors-exp-MLO.dat (RIPL-3), if not --> theorethical values
 
-  char fname[500];
+  std::string fname;
   bool IsDone=false;
 
   //input:
@@ -49,14 +52,14 @@ int NuDEXPSF::Init(const char* dirname,NuDEXLevelDensity* aLD,const char* inputf
   }
 
   //Detailed model
-  sprintf(fname,"%s/PSF/PSF_param.dat",dirname);
-  IsDone=TakePSFFromDetailedParFile(fname);
+  fname=std::string(dirname)+std::string("/PSF/PSF_param.dat");
+  IsDone=TakePSFFromDetailedParFile(fname.c_str());
   if(IsDone){return 0;}
 
   //IAEA - 2019 values:
   if(PSFflag==0){
-    sprintf(fname,"%s/PSF/CRP_IAEA_SMLO_E1_v01.dat",dirname);
-    IsDone=TakePSFFromIAEA01(fname);
+    fname=std::string(dirname)+std::string("/PSF/CRP_IAEA_SMLO_E1_v01.dat");
+    IsDone=TakePSFFromIAEA01(fname.c_str());
     if(IsDone){return 0;}
   }
   else if(PSFflag!=1){
@@ -64,13 +67,13 @@ int NuDEXPSF::Init(const char* dirname,NuDEXLevelDensity* aLD,const char* inputf
   }
   
   //RIPL-MLO values:
-  sprintf(fname,"%s/PSF/gdr-parameters&errors-exp-MLO.dat",dirname);
-  IsDone=TakePSFFromRIPL01(fname);
+  fname=std::string(dirname)+std::string("/PSF/gdr-parameters&errors-exp-MLO.dat");
+  IsDone=TakePSFFromRIPL01(fname.c_str());
   if(IsDone){return 0;}
 
   //RIPL-Theorethical values:
-  sprintf(fname,"%s/PSF/gdr-parameters-theor.dat",dirname);
-  IsDone=TakePSFFromRIPL02(fname);
+  fname=std::string(dirname)+std::string("/PSF/gdr-parameters-theor.dat");
+  IsDone=TakePSFFromRIPL02(fname.c_str());
   if(IsDone){return 0;}
 
   //Theorethical values:
@@ -81,8 +84,8 @@ int NuDEXPSF::Init(const char* dirname,NuDEXLevelDensity* aLD,const char* inputf
   //double a=27.47,b=22.063,c=0.0277,d=1.222;//SLO (RIPL-3)
   double a=28.69,b=21.731,c=0.0285,d=1.267;//MLO (RIPL-3)
 
-  E_E1[nR_E1]=a*pow(A_Int,-1./3.)+b*pow(A_Int,-1./6.);
-  G_E1[nR_E1]=c*pow(E_E1[nR_E1],1.9);
+  E_E1[nR_E1]=a*std::pow(A_Int,-1./3.)+b*std::pow(A_Int,-1./6.);
+  G_E1[nR_E1]=c*std::pow(E_E1[nR_E1],1.9);
   s_E1[nR_E1]=120/3.141592*d*(A_Int-Z_Int)*Z_Int/(double)A_Int/G_E1[nR_E1];
   nR_E1++;
   GenerateM1AndE2FromE1();
@@ -94,7 +97,7 @@ void  NuDEXPSF::GenerateM1AndE2FromE1(){
 
   //M1:
   nR_M1=0;
-  E_M1[nR_M1]=41*pow(A_Int,-1./3.);
+  E_M1[nR_M1]=41*std::pow(A_Int,-1./3.);
   G_M1[nR_M1]=4;
   s_M1[nR_M1]=1;
   PSFType_M1[nR_M1]=0;
@@ -103,14 +106,14 @@ void  NuDEXPSF::GenerateM1AndE2FromE1(){
   //f(E1)/f(M1) = 0.0588*A**0.878    at +-7 MeV
   double fE1=GetE1(7,7);
   double fM1=GetM1(7,7);
-  s_M1[0]=fE1/0.0588/pow(A_Int,0.878)/fM1;
+  s_M1[0]=fE1/0.0588/std::pow(A_Int,0.878)/fM1;
 
 
   //E2:
   nR_E2=0;
-  E_E2[nR_E2]=63*pow(A_Int,-1./3.);
+  E_E2[nR_E2]=63*std::pow(A_Int,-1./3.);
   G_E2[nR_E2]=6.11-0.021*A_Int;
-  s_E2[nR_E2]=0.00014*Z_Int*Z_Int*E_E2[nR_E2]/pow(A_Int,1./3)/G_E2[nR_E2];
+  s_E2[nR_E2]=0.00014*Z_Int*Z_Int*E_E2[nR_E2]/std::pow(A_Int,1./3)/G_E2[nR_E2];
   PSFType_E2[nR_E2]=0;
   nR_E2++;
 
@@ -121,7 +124,7 @@ bool NuDEXPSF::TakePSFFromRIPL02(const char* fname){
   bool result=false;
   int aA,aZ;
   std::ifstream in(fname);
-  char dum[200];
+  std::string dum;
 
   for(int i=0;i<4;i++){in.ignore(10000,'\n');}
   while(in>>aZ>>aA){
@@ -133,8 +136,8 @@ bool NuDEXPSF::TakePSFFromRIPL02(const char* fname){
       PSFType_E1[0]=2; PSFType_E1[1]=2; //SMLO 
 
       double a=28.69,b=21.731,c=0.0285,d=1.267;//MLO
-      double E_E1_0=a*pow(A_Int,-1./3.)+b*pow(A_Int,-1./6.);
-      double G_E1_0=c*pow(E_E1_0,1.9);
+      double E_E1_0=a*std::pow(A_Int,-1./3.)+b*std::pow(A_Int,-1./6.);
+      double G_E1_0=c*std::pow(E_E1_0,1.9);
       double s_E1_0=120/3.141592*d*(A_Int-Z_Int)*Z_Int/(double)A_Int/G_E1_0;
       s_E1[0]=s_E1_0/3.;
       s_E1[1]=2.*s_E1_0/3.;
@@ -155,7 +158,7 @@ bool NuDEXPSF::TakePSFFromRIPL01(const char* fname){
   bool result=false;
   int aA,aZ;
   std::ifstream in(fname);
-  char dum[200];
+  std::string dum;
 
   for(int i=0;i<7;i++){in.ignore(10000,'\n');}
   while(in>>aZ>>aA){
@@ -169,7 +172,7 @@ bool NuDEXPSF::TakePSFFromRIPL01(const char* fname){
       //sometimes there is a second resonance:
       in>>E_E1[nR_E1]>>dum>>G_E1[nR_E1];
       if(dum[0]!='-'){ //there is a second resonance
-	s_E1[nR_E1]=std::atof(dum);
+	s_E1[nR_E1]=std::stod(dum);
 	PSFType_E1[nR_E1]=2;
 	nR_E1++;
       }
@@ -188,7 +191,7 @@ bool NuDEXPSF::TakePSFFromIAEA01(const char* fname){
 
   bool result=false;
   int aA,aZ;
-  char dum[200];
+  std::string dum;
   double beta=0;
   std::ifstream in(fname);
   while(in>>aZ>>aA){
@@ -199,11 +202,11 @@ bool NuDEXPSF::TakePSFFromIAEA01(const char* fname){
       PSFType_E1[nR_E1]=11;
       nR_E1++;
       in>>dum;
-      if(std::string(dum)==std::string("beta=")){
+      if(dum=="beta="){
 	in>>beta;
 	break;
       }
-      else if(std::string(dum)==std::string("Er2")){
+      else if(dum=="Er2"){
 	in>>dum>>E_E1[nR_E1]>>dum>>dum>>G_E1[nR_E1]>>dum>>dum>>s_E1[nR_E1]>>dum>>beta;
 	PSFType_E1[nR_E1]=11;
 	nR_E1++;
@@ -225,19 +228,19 @@ bool NuDEXPSF::TakePSFFromIAEA01(const char* fname){
   nR_M1=0;
   //Spin-flip:
   PSFType_M1[nR_M1]=0;
-  E_M1[nR_M1]=18.0*pow(A_Int,-1./6.);
+  E_M1[nR_M1]=18.0*std::pow(A_Int,-1./6.);
   G_M1[nR_M1]=4;
-  s_M1[nR_M1]=0.03*pow(A_Int,5./6.);
+  s_M1[nR_M1]=0.03*std::pow(A_Int,5./6.);
   nR_M1++;
   //Scissors-mode:
   PSFType_M1[nR_M1]=0;
-  E_M1[nR_M1]=5.0*pow(A_Int,-1./10.);
+  E_M1[nR_M1]=5.0*std::pow(A_Int,-1./10.);
   G_M1[nR_M1]=1.5;
-  s_M1[nR_M1]=0.02*std::fabs(beta)*pow(A_Int,9./10.);
+  s_M1[nR_M1]=0.02*std::fabs(beta)*std::pow(A_Int,9./10.);
   nR_M1++;
   //upbend:
   PSFType_M1[nR_M1]=21;
-  E_M1[nR_M1]=0.4035*exp(-6.0*std::fabs(beta));
+  E_M1[nR_M1]=0.4035*std::exp(-6.0*std::fabs(beta));
   G_M1[nR_M1]=0.8;
   s_M1[nR_M1]=0;
   nR_M1++;
@@ -246,9 +249,9 @@ bool NuDEXPSF::TakePSFFromIAEA01(const char* fname){
   //---------------------------------------------------
   //E2 same as in the old RIPL recommendations:
   nR_E2=0;
-  E_E2[nR_E2]=63*pow(A_Int,-1./3.);
+  E_E2[nR_E2]=63*std::pow(A_Int,-1./3.);
   G_E2[nR_E2]=6.11-0.021*A_Int;
-  s_E2[nR_E2]=0.00014*Z_Int*Z_Int*E_E2[nR_E2]/pow(A_Int,1./3)/G_E2[nR_E2];
+  s_E2[nR_E2]=0.00014*Z_Int*Z_Int*E_E2[nR_E2]/std::pow(A_Int,1./3)/G_E2[nR_E2];
   PSFType_E2[nR_E2]=0;
   nR_E2++;
   //---------------------------------------------------
@@ -261,12 +264,12 @@ bool NuDEXPSF::TakePSFFromIAEA01(const char* fname){
 bool NuDEXPSF::TakePSFFromInputFile(const char* fname){
 
   bool result=false;
-  char word[1000];
+  std::string word;
   std::ifstream in(fname);
   while(in>>word){
     if(word[0]=='#'){in.ignore(10000,'\n');}
-    if(std::string(word)==std::string("END")){break;}
-    if(std::string(word)==std::string("PSF")){
+    if(word=="END"){break;}
+    if(word=="PSF"){
       result=true;
       in>>nR_E1;
       for(int i=0;i<nR_E1;i++){
@@ -338,7 +341,7 @@ void NuDEXPSF::Renormalize(){
       Integral+=y_eval;
     }
     Integral*=binWidth;
-    ScaleFactor_E1=E1_normFac/Integral;
+    if(Integral>0){ScaleFactor_E1=E1_normFac/Integral;}
   }
   //-------------------------------------------------
   //-------------------------------------------------
@@ -350,7 +353,7 @@ void NuDEXPSF::Renormalize(){
       Integral+=y_eval;
     }
     Integral*=binWidth;
-    ScaleFactor_M1=M1_normFac/Integral;
+    if(Integral>0){ScaleFactor_M1=M1_normFac/Integral;}
     //std::cout<<M1_normFac<<"  "<<Integral<<"  "<<ScaleFactor_M1<<std::endl; getchar();
   }
   //-------------------------------------------------
@@ -363,7 +366,7 @@ void NuDEXPSF::Renormalize(){
       Integral+=y_eval;
     }
     Integral*=binWidth;
-    ScaleFactor_E2=E2_normFac/Integral;
+    if(Integral>0){ScaleFactor_E2=E2_normFac/Integral;}
   }
   //-------------------------------------------------
 
@@ -466,7 +469,7 @@ double NuDEXPSF::GetE1(double Eg,double ExcitationEnergy){
       result+=EvaluateFunction(Eg,np_E1,x_E1,y_E1);
     }
     else if(PSFType_E1[i]==41){
-      result+=pow(10.,EvaluateFunction(Eg,np_E1,x_E1,y_E1));
+      result+=std::pow(10.,EvaluateFunction(Eg,np_E1,x_E1,y_E1));
     }
     else{
       NuDEXException(__FILE__,std::to_string(__LINE__).c_str(),"##### Error in NuDEX #####");
@@ -530,7 +533,7 @@ double NuDEXPSF::GetM1(double Eg,double ExcitationEnergy){
       result+=EvaluateFunction(Eg,np_M1,x_M1,y_M1);
     }
     else if(PSFType_M1[i]==41){
-      result+=pow(10.,EvaluateFunction(Eg,np_M1,x_M1,y_M1));
+      result+=std::pow(10.,EvaluateFunction(Eg,np_M1,x_M1,y_M1));
     }
     else{
       NuDEXException(__FILE__,std::to_string(__LINE__).c_str(),"##### Error in NuDEX #####");
@@ -594,7 +597,7 @@ double NuDEXPSF::GetE2(double Eg,double ExcitationEnergy){
       result+=EvaluateFunction(Eg,np_E2,x_E2,y_E2);
     }
     else if(PSFType_E2[i]==41){
-      result+=pow(10.,EvaluateFunction(Eg,np_E2,x_E2,y_E2));
+      result+=std::pow(10.,EvaluateFunction(Eg,np_E2,x_E2,y_E2));
     }
     else{
       NuDEXException(__FILE__,std::to_string(__LINE__).c_str(),"##### Error in NuDEX #####");
@@ -678,8 +681,9 @@ double NuDEXPSF::SMLO(double Eg,double Er,double Gr,double sr,double ExcitationE
   if(theLD!=0){
     Tf=theLD->GetNucleusTemperature(ExcitationEnergy-Eg);
   }
-  
-  double Lambda=1/(1.-exp(-Eg/Tf)); 
+
+  double Lambda=1;
+  if(Tf>0){Lambda=1/(1.-std::exp(-Eg/Tf));}
   double Gk_Eg=Gr/Er*ExcitationEnergy;
 
   return Lambda*sr*Gr*Eg*Gk_Eg/((Eg*Eg-Er*Er)*(Eg*Eg-Er*Er)+Eg*Eg*Gk_Eg*Gk_Eg);
@@ -690,10 +694,11 @@ double NuDEXPSF::SMLO_v2(double Eg,double Er,double Gr,double sr,double Excitati
 
   double Tf=0;
   if(Eg<ExcitationEnergy){
-    Tf=sqrt((ExcitationEnergy-Eg)/(A_Int/10.));
+    Tf=std::sqrt((ExcitationEnergy-Eg)/(A_Int/10.));
   }
   
-  double Lambda=1/(1.-exp(-Eg/Tf));
+  double Lambda=1;
+  if(Tf>0){Lambda=1/(1.-std::exp(-Eg/Tf));}
   double sig_trk=60.*(A_Int-Z_Int)*Z_Int/(double)A_Int;
   double Gk_Eg=Gr/Er*(Eg+4*3.141592*3.141592*Tf*Tf/Er);
 
@@ -703,13 +708,13 @@ double NuDEXPSF::SMLO_v2(double Eg,double Er,double Gr,double sr,double Excitati
 
 double NuDEXPSF::Gauss(double Eg,double Er,double sigma,double Area){
 
-  return Area*(1./(sigma*sqrt(2.*3.141592)))*exp(-0.5*pow((Eg-Er)/sigma,2.));
+  return Area*(1./(sigma*std::sqrt(2.*3.141592)))*std::exp(-0.5*std::pow((Eg-Er)/sigma,2.));
 
 }
 
 double NuDEXPSF::Expo(double Eg,double C,double eta){
 
-  return C*exp(-eta*Eg);
+  return C*std::exp(-eta*Eg);
 
 }
 
@@ -752,7 +757,7 @@ double NuDEXPSF::EGLO_GLO_MGLO(double Eg,double Er,double Gr,double sr,double Ex
   //If k_param==1 --> GLO
   double k_param=1; 
   if(A_Int>=148){
-    k_param=1+0.09*(A_Int-148)*(A_Int-148)*exp(-0.18*(A_Int-148));
+    k_param=1+0.09*(A_Int-148)*(A_Int-148)*std::exp(-0.18*(A_Int-148));
   }
   double result=0;
   if(Opt==0){//EGLO
@@ -844,7 +849,7 @@ void NuDEXPSF::PrintPSFParameters(std::ostream &out){
 void NuDEXPSF::PrintPSFParametersInInputFileFormat(std::ostream &out){
 
   out<<" PSF"<<std::endl;
-  out.precision(15);
+  std::streamsize oldprc=out.precision(15);
   out<<nR_E1<<std::endl;
   for(int i=0;i<nR_E1;i++){
     out<<"   "<<PSFType_E1[i]<<"  "<<E_E1[i]<<"  "<<G_E1[i]<<"  "<<s_E1[i];
@@ -875,12 +880,13 @@ void NuDEXPSF::PrintPSFParametersInInputFileFormat(std::ostream &out){
     if(PSFType_E2[i]==40 || PSFType_E2[i]==41){out<<np_E2; for(int j=0;j<np_E2;j++){out<<"  "<<x_E2[j]<<"  "<<y_E2[j];}}
     out<<std::endl;
   }
+  out.precision(oldprc);
 
 }
 
 double NuDEXPSF::EvaluateFunction(double xval,int np,double* x,double* y){
 
-  if(xval<x[0]){return y[0];}
+  if(xval<x[0] || np==1){return y[0];}
   if(xval>x[np-1]){return y[np-1];}
 
   double m,b;

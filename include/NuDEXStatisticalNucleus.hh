@@ -22,13 +22,13 @@
 //Some of the class methods could be functions out of the class
 
 struct Level{
-  double Energy;
-  int spinx2;
-  bool parity; //true/false --> positive,negative
-  unsigned int seed;
-  int KnownLevelID;
-  int NLevels;
-  double Width;
+  double Energy=0;
+  int spinx2=0;
+  bool parity=true; //true/false --> positive,negative
+  unsigned int seed=0;
+  int KnownLevelID=-1;
+  int NLevels=0;
+  double Width=0;
 };
 
 
@@ -36,18 +36,17 @@ struct Level{
 //multipolarity of a transition is ...,-2,-1,0,1,2,... --> ...,M2,M1,Unk,E1,E2,...
 
 struct KnownLevel{
-  int id;
-  double Energy;
-  int spinx2;
-  bool parity; //true/false --> positive,negative
-  double T12; //half life - seconds
-  int Ndecays;
-  double* decayFraction;
-  //std::string* decayMode;
+  int id=0;
+  double Energy=0;
+  int spinx2=0;
+  bool parity=true; //true/false --> positive,negative
+  double T12=0; //half life - seconds
+  int Ndecays=0;
+  double* decayFraction=nullptr;
   std::vector<std::string> decayMode;
-  int NGammas;
-  int *FinalLevelID,*multipolarity;
-  double *Eg,*cumulPtot,*Pg,*Pe,*Icc;
+  int NGammas=0;
+  int *FinalLevelID=nullptr,*multipolarity=nullptr;
+  double *Eg=nullptr,*cumulPtot=nullptr,*Pg=nullptr,*Pe=nullptr,*Icc=nullptr;
 };
 
 
@@ -90,7 +89,7 @@ public:
   
   NuDEXRandom* GetRandom3(){return theRandom3;}
   bool HasBeenInitialized(){return hasBeenInitialized;}
-
+  bool HasThermalLevel(){return hasThermalLevel;}
 
   //-------------------------------------------------------
   //Print:
@@ -181,6 +180,7 @@ private:
   Level* theLevels; //known+unknown levels
   KnownLevel* theKnownLevels; // known levels
   int NKnownLevels,NUnknownLevels,NLevels,KnownLevelsVectorSize;
+  bool hasThermalLevel;
   Level theThermalCaptureLevel;
   int NLevelsBelowThermalCaptureLevel; //excluding the last one
   int KnownLevelsFlag;

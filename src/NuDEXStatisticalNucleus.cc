@@ -27,10 +27,14 @@ NuDEXStatisticalNucleus::NuDEXStatisticalNucleus(int Z,int A){
   Ecrit=-1;
   
   hasBeenInitialized=false;
+  Sn=-1000;
+  D0=-1000;
+  I0=-1000;
   NBands=-1;
   theLevels=0;
   theKnownLevels=0;
   NKnownLevels=0; NUnknownLevels=0; NLevels=0; KnownLevelsVectorSize=0;
+  hasThermalLevel=false;
   theRandom1=0;
   theRandom2=0;
   theRandom3=0;
@@ -96,7 +100,6 @@ NuDEXStatisticalNucleus::~NuDEXStatisticalNucleus(){
   for(int i=0;i<KnownLevelsVectorSize;i++){
     if(theKnownLevels[i].Ndecays>0){
       delete [] theKnownLevels[i].decayFraction;
-      //delete [] theKnownLevels[i].decayMode;
     }
     if(theKnownLevels[i].NGammas>0){
       delete [] theKnownLevels[i].FinalLevelID;
@@ -132,17 +135,17 @@ int NuDEXStatisticalNucleus::Init(const char* dirname,const char* inputfname){
   //-------------------------------------------------------------------
   //First, we read data from files:
   int check=0;
-  char fname[1000],defaultinputfname[1000];
+  char fname[10000],defaultinputfname[10000];
   theLibDir=std::string(dirname);
 
   //Special (default) input file:
-  sprintf(defaultinputfname,"%s/SpecialInputs/ZA_%d.dat",dirname,Z_Int*1000+A_Int);
+  snprintf(defaultinputfname,10000,"%s/SpecialInputs/ZA_%d.dat",dirname,Z_Int*1000+A_Int);
   int HasDefaultInput=ReadSpecialInputFile(defaultinputfname);
   char* definputfn=0;
   if(HasDefaultInput>0){definputfn=defaultinputfname;}
   
   //General statistical parameters:
-  sprintf(fname,"%s/GeneralStatNuclParameters.dat",dirname);
+  snprintf(fname,10000,"%s/GeneralStatNuclParameters.dat",dirname);
   check=ReadGeneralStatNuclParameters(fname); if(check<0){return -1;}
 
   //Some default, if not initialized yet:
@@ -151,7 +154,7 @@ int NuDEXStatisticalNucleus::Init(const char* dirname,const char* inputfname){
   if(PrimaryGammasIntensityNormFactor<0){PrimaryGammasIntensityNormFactor=1;}
   if(PrimaryGammasEcut<0){PrimaryGammasEcut=0;} 
   if(Ecrit<0){
-    sprintf(fname,"%s/KnownLevels/levels-param.data",dirname);
+    snprintf(fname,10000,"%s/KnownLevels/levels-param.data",dirname);
     check=ReadEcrit(fname); if(check<0){return -1;}
   }
 
@@ -162,30 +165,40 @@ int NuDEXStatisticalNucleus::Init(const char* dirname,const char* inputfname){
   LevelDensityType=theLD->GetLDType(); //because it can be changed by inputfname or due to lack of data
   if(check<0){
     delete theLD; theLD=0;
-    Sn=-1; D0=-1; I0=-1000;
   }
   else{
-    theLD->GetSnD0I0Vals(Sn,D0,I0);
+    Sn=theLD->GetSn();
+    D0=theLD->GetD0();
+    I0=theLD->GetI0();
   }
 
   //Known level sheme:
-  sprintf(fname,"%s/KnownLevels/z%03d.dat",dirname,Z_Int);
+  snprintf(fname,10000,"%s/KnownLevels/z%03d.dat",dirname,Z_Int);
   check=ReadKnownLevels(fname); if(check<0){return -1;}  //here we get/crosscheck Sn
   I0=TakeTargetNucleiI0(fname,check); if(check<0){return -1;} //if no I0 --> out
-
-  if(MaxExcEnergy<=0){
-    if(Sn>0){
-      MaxExcEnergy=Sn-MaxExcEnergy;
-    }
-    else{
-      MaxExcEnergy=1-MaxExcEnergy;
+  if(theLD){
+    if(theLD->GetSn()<-500){ //then theLD has not found Sn and I0 values
+      theLD->SetSn(Sn);
+      theLD->SetI0(I0);
     }
   }
+  
+  if(MaxExcEnergy<=0){  //then MaxExcEnergy is required to be Sn+abs(MaxExcEnergy)
+    MaxExcEnergy=std::max(Sn,1.)-MaxExcEnergy;
+  }
 
+  /*
   //If we don't have level density and the known level scheme is not complete, then we can do nothing ...
   if(theLD==0 && Ecrit<MaxExcEnergy){
     std::cout<<" ###### WARNING: No level density and level scheme not complete for ZA="<<1000*Z_Int+A_Int<<" --> Ecrit="<<Ecrit<<" MeV and MaxExcEnergy = "<<MaxExcEnergy<<" MeV ######"<<std::endl;
     return -1;
+  }
+  */
+  if(theLD==0){
+#if COMPILATIONTYPE == 1
+    std::cout<<" ###### WARNING: No level density for ZA="<<1000*Z_Int+A_Int<<" --> Ecrit="<<Ecrit<<" MeV, MaxExcEnergy = "<<MaxExcEnergy<<" MeV and NLevels="<<NKnownLevels<<"  ######"<<std::endl;
+#endif
+    Ecrit=MaxExcEnergy+1;
   }
   //-------------------------------------------------------------------
 
@@ -227,7 +240,7 @@ int NuDEXStatisticalNucleus::Init(const char* dirname,const char* inputfname){
 
   //Internal conversion:
   theICC=new NuDEXInternalConversion(Z_Int);
-  sprintf(fname,"%s/ICC_factors.dat",dirname);
+  snprintf(fname,10000,"%s/ICC_factors.dat",dirname);
   theICC->Init(fname);
   theICC->SetRandom4Seed(theRandom3->GetSeed()); //same seed as for generating the cascades
 
@@ -240,7 +253,7 @@ int NuDEXStatisticalNucleus::Init(const char* dirname,const char* inputfname){
 
   //Init TotalGammaRho:
   TotalGammaRho=new double[NLevels];
-  for(int i=0;i<NLevels-1;i++){
+  for(int i=0;i<NLevels;i++){
     TotalGammaRho[i]=-1;
   }
 
@@ -325,8 +338,8 @@ int NuDEXStatisticalNucleus::GenerateCascade(int InitialLevel,double ExcitationE
   }
 
   int Npar=0;
-  int f_level,multipol;
-  double alpha,E_trans,Exc_ene_i,Exc_ene_f; //icc factor, energy of the transition, initial/final excitation energy
+  int f_level=0,multipol=0;
+  double alpha=0,E_trans=0,Exc_ene_i=0,Exc_ene_f=0; //icc factor, energy of the transition, initial/final excitation energy
   double EmissionTime=0; //in seconds
   int NTransition=0;
   //double TotalCascadeEnergy1=0,TotalCascadeEnergy2=0;
@@ -342,10 +355,8 @@ int NuDEXStatisticalNucleus::GenerateCascade(int InitialLevel,double ExcitationE
     pTime.push_back(0);
     Npar++;
   }
-  
   //Loop:
   while(i_level!=0){
-
     NTransition++;
     //--------------------------------------------
     //Sample final level:
@@ -387,16 +398,22 @@ int NuDEXStatisticalNucleus::GenerateCascade(int InitialLevel,double ExcitationE
       Exc_ene_f+=theRandom3->Uniform(-theLevels[f_level].Width,+theLevels[f_level].Width);
     }
     E_trans=Exc_ene_i-Exc_ene_f;
+
     if(E_trans<=0){
-      //std::cout<<"Exc_ene_i = "<<Exc_ene_i<<"  Exc_ene_f = "<<Exc_ene_f<<std::endl;
-      //std::cout<<" ####### WARNING: E_trans = "<<E_trans<<" for i="<<i_level<<" with E = "<<theLevels[std::max(i_level,0)].Energy<<" to  f="<<f_level<<" with E = "<<theLevels[f_level].Energy<<" ########"<<std::endl;  
-      return -1;
+#if COMPILATIONTYPE == 1
+      std::cout<<"Exc_ene_i = "<<Exc_ene_i<<"  Exc_ene_f = "<<Exc_ene_f<<std::endl;
+      std::cout<<" ####### WARNING: E_trans = "<<E_trans<<" for i="<<i_level<<" with E = "<<theLevels[std::max(i_level,0)].Energy<<" to  f="<<f_level<<" with E = "<<theLevels[f_level].Energy<<" ########"<<std::endl;
+      //return -1;
+#endif
+      //In reality this could be possible if the levels are well separated and the transition is from the entrance level, with a certain spin and parity, and another level which is still above the initial excitation energy.
+      Exc_ene_f=Exc_ene_i;
+      E_trans=0;
     }
     //------------------------------------------------------------
     //Emission time:
-    if(i_level<NKnownLevels && i_level>0){
+    if(i_level<NKnownLevels && i_level>0 && E_trans>0){
       if(theKnownLevels[i_level].T12>0){
-	EmissionTime+=theRandom3->Exp(theKnownLevels[i_level].T12/log(2));
+	EmissionTime+=theRandom3->Exp(theKnownLevels[i_level].T12/std::log(2));
       }
     }
     //------------------------------------------------------------
@@ -404,7 +421,7 @@ int NuDEXStatisticalNucleus::GenerateCascade(int InitialLevel,double ExcitationE
     //------------------------------------------------------------
     //calculate electron conversion:
     bool ele_conv=false;
-    if(ElectronConversionFlag>0){
+    if(ElectronConversionFlag>0 && E_trans>0){
       if(i_level<NKnownLevels && i_level>0){ //ElectronConversionFlag=1,2
 	ele_conv=theICC->SampleInternalConversion(E_trans,multipol,alpha); //use the alpha value from the know level value
       }
@@ -433,10 +450,12 @@ int NuDEXStatisticalNucleus::GenerateCascade(int InitialLevel,double ExcitationE
       }
     }
     else{
-      pType.push_back('g');
-      pEnergy.push_back(E_trans);
-      pTime.push_back(EmissionTime);	      
-      Npar++;
+      if(E_trans>0){
+	pType.push_back('g');
+	pEnergy.push_back(E_trans);
+	pTime.push_back(EmissionTime);	      
+	Npar++;
+      }
     }
     //------------------------------------------------------------
     i_level=f_level;
@@ -543,7 +562,9 @@ void NuDEXStatisticalNucleus::ChangeLevelSpinParityAndBR(int i_level,int newspin
 
   //Do not apply to known levels:
   if(i_level<NKnownLevels || theLevels[i_level].KnownLevelID>0){
-    std::cout<<" ####### WARNING: you are trying to change the BR, spin, parity, etc. of a known level --> nothing is done ############"<<std::endl;
+#if COMPILATIONTYPE == 1
+    std::cout<<" ####### WARNING: you are trying to change the BR, spin, parity, etc. of a known level for ZA="<<A_Int+1000*Z_Int<<" --> nothing is done ############"<<std::endl;
+#endif
     return;
     //NuDEXException(__FILE__,std::to_string(__LINE__).c_str(),"##### Error in NuDEX #####");
   }
@@ -644,7 +665,7 @@ double NuDEXStatisticalNucleus::ComputeDecayIntensities(int i_level,double* cumu
 	if(SampleGammaWidths==1){ //Porter-Thomas fluctuations
 	  Sumrand2=0;
 	  if(RealNTransitions>MaxNSamplesForChi2){
-	    Sumrand2=RealNTransitions*theRandom2->Gaus(1,sqrt(2./RealNTransitions));
+	    Sumrand2=RealNTransitions*theRandom2->Gaus(1,std::sqrt(2./RealNTransitions));
 	  }
 	  else{
 	    for(int ntr=0;ntr<RealNTransitions;ntr++){
@@ -665,7 +686,7 @@ double NuDEXStatisticalNucleus::ComputeDecayIntensities(int i_level,double* cumu
 	if(SampleGammaWidths==1){ //Porter-Thomas fluctuations
 	  Sumrand2=0;
 	  if(RealNTransitions>MaxNSamplesForChi2){
-	    Sumrand2=RealNTransitions*theRandom2->Gaus(1,sqrt(2./RealNTransitions));
+	    Sumrand2=RealNTransitions*theRandom2->Gaus(1,std::sqrt(2./RealNTransitions));
 	  }
 	  else{
 	    for(int ntr=0;ntr<RealNTransitions;ntr++){
@@ -686,7 +707,7 @@ double NuDEXStatisticalNucleus::ComputeDecayIntensities(int i_level,double* cumu
 	if(SampleGammaWidths==1){ //Porter-Thomas fluctuations
 	  Sumrand2=0;
 	  if(RealNTransitions>MaxNSamplesForChi2){
-	    Sumrand2=RealNTransitions*theRandom2->Gaus(1,sqrt(2./RealNTransitions));
+	    Sumrand2=RealNTransitions*theRandom2->Gaus(1,std::sqrt(2./RealNTransitions));
 	  }
 	  else{
 	    for(int ntr=0;ntr<RealNTransitions;ntr++){
@@ -985,7 +1006,7 @@ void NuDEXStatisticalNucleus::CreateLevelScheme(){
 
 void NuDEXStatisticalNucleus::CreateThermalCaptureLevel(unsigned int seed){
 
- 
+  hasThermalLevel=true;
   int capturespinx2=((std::fabs(I0)+0.5)*2+0.01); //this spin is always possible ...
   bool capturepar=true; if(I0<0){capturepar=false;}
   theThermalCaptureLevel.Energy=Sn;
@@ -1028,7 +1049,7 @@ int NuDEXStatisticalNucleus::GenerateLevelsInSmallRange(double Emin,double Emax,
   //Sample total number of levels: ????????
   int thisNLevels=0;
   if(meanNLevels>0){
-    thisNLevels=theRandom1->Poisson(meanNLevels);
+    thisNLevels=(int)theRandom1->Poisson(meanNLevels);
   }
 
   if(thisNLevels>=MaxNLevelsToFill){
@@ -1101,7 +1122,7 @@ int NuDEXStatisticalNucleus::GenerateWignerLevels(double Emin,double Emax,int sp
   while(previousELevel<Emax){
     double LevDen=theLD->GetLevelDensity(previousELevel,spinx2/2.,parity); //levels/MeV
     double arandgamma=theRandom1->Uniform();
-    double DeltaEMultipliedByLevDen=sqrt(-4./3.141592*log(1.-arandgamma));
+    double DeltaEMultipliedByLevDen=std::sqrt(-4./3.141592*std::log(1.-arandgamma));
     nextELevel=previousELevel+DeltaEMultipliedByLevDen/LevDen;
     if(nextELevel<Emax){
       someLevels[TotalNLevels].Energy=nextELevel;
@@ -1148,7 +1169,7 @@ int NuDEXStatisticalNucleus::GenerateBandLevels(int bandmin,int bandmax,int spin
     double AverageNumberOfLevels=theLD->Integrate(emin,emax,spinx2/2.,parity);
     int NumberOfLevelsInThisBand=0;
     if(AverageNumberOfLevels>0){
-      NumberOfLevelsInThisBand=theRandom1->Poisson(AverageNumberOfLevels);
+      NumberOfLevelsInThisBand=(int)theRandom1->Poisson(AverageNumberOfLevels);
     }
     if(NumberOfLevelsInThisBand>0){
       someLevels[TotalNLevels].Energy=(emax+emin)/2.;
@@ -1573,7 +1594,9 @@ double NuDEXStatisticalNucleus::ReadKnownLevels(const char* fname){
     in.get(buffer,6);   spin=atof(buffer); 
     in.get(buffer,4);   par=atof(buffer); 
     if((spin<0 || par==0) && theKnownLevels[i].Energy<Ecrit){
+#if COMPILATIONTYPE == 1
       std::cout<<" ######## WARNING: Spin and parity for level "<<i<<" is s="<<spin<<" p="<<par<<" for Z="<<Z_Int<<", A="<<A_Int<<" ########"<<std::endl;
+#endif
       if(spin<0){
 	spin=0;
 	if(i>1){ //Random spin, same as one of the levels below this one:
@@ -1609,12 +1632,11 @@ double NuDEXStatisticalNucleus::ReadKnownLevels(const char* fname){
     //decay modes:
     in.get(buffer,27); //dummy
     in.get(buffer,4);
-    theKnownLevels[i].Ndecays=atoi(buffer);
-    if(theKnownLevels[i].Ndecays>0){
-      theKnownLevels[i].decayFraction=new double[theKnownLevels[i].Ndecays];
-      //theKnownLevels[i].decayMode=new std::string[theKnownLevels[i].Ndecays];
+    int decays=theKnownLevels[i].Ndecays=atoi(buffer);
+    if(decays>0){
+      theKnownLevels[i].decayFraction=new double[decays];
     }
-    for(int j=0;j<theKnownLevels[i].Ndecays;j++){
+    for(int j=0;j<decays;j++){
       in.get(buffer,5);
       in.get(buffer,11);
       theKnownLevels[i].decayFraction[j]=atof(buffer);
@@ -1843,8 +1865,7 @@ int NuDEXStatisticalNucleus::ReadGeneralStatNuclParameters(const char* fname){
 
 void NuDEXStatisticalNucleus::GenerateThermalCaptureLevelBR(const char* dirname){
 
-  char fname[1000];
-  sprintf(fname,"%s/PrimaryCaptureGammas.dat",dirname);
+  std::string fname=std::string(dirname)+std::string("/PrimaryCaptureGammas.dat");
 
   int aZA,ng=0;
   char word[200];
@@ -1853,7 +1874,7 @@ void NuDEXStatisticalNucleus::GenerateThermalCaptureLevelBR(const char* dirname)
   //double TotalThI=0;
 
   //We read the gamma intensities from the file, if they are there:
-  std::ifstream in(fname);
+  std::ifstream in(fname.c_str());
   while(in>>word){
     if(word[0]=='Z' && word[1]=='A'){
       in>>aZA;
@@ -2033,20 +2054,19 @@ void NuDEXStatisticalNucleus::PrintKnownLevels(std::ostream &out){
   out<<" ########################################################################################################## "<<std::endl;
   out<<" KNOWN_LEVEL_SCHEME "<<std::endl;
   out<<" NKnownLevels = "<<NKnownLevels<<std::endl;
-  char buffer[1000];
+  char buffer[10000];
 
   //for(int i=0;i<NKnownLevels;i++){
   for(int i=0;i<KnownLevelsVectorSize;i++){
-    sprintf(buffer,"%3d %10.4g %5g %2d %10.4g %3d %3d",theKnownLevels[i].id+1,theKnownLevels[i].Energy,theKnownLevels[i].spinx2/2.,2*(int)theKnownLevels[i].parity-1,theKnownLevels[i].T12,theKnownLevels[i].NGammas,theKnownLevels[i].Ndecays);
+    snprintf(buffer,10000,"%3d %10.4g %5g %2d %10.4g %3d %3d",theKnownLevels[i].id+1,theKnownLevels[i].Energy,theKnownLevels[i].spinx2/2.,2*(int)theKnownLevels[i].parity-1,theKnownLevels[i].T12,theKnownLevels[i].NGammas,theKnownLevels[i].Ndecays);
     out<<buffer;
     for(int j=0;j<theKnownLevels[i].Ndecays;j++){
-      //sprintf(buffer,"    %10.4g %7s",theKnownLevels[i].decayFraction[j],theKnownLevels[i].decayMode[j].c_str());
-      sprintf(buffer,"    %10.4g %7s",theKnownLevels[i].decayFraction[j],theKnownLevels[i].decayMode.at(j).c_str());
+      snprintf(buffer,10000,"    %10.4g %7s",theKnownLevels[i].decayFraction[j],theKnownLevels[i].decayMode.at(j).c_str());
       out<<buffer;
     }
     out<<std::endl;
     for(int j=0;j<theKnownLevels[i].NGammas;j++){
-      sprintf(buffer,"                                      %4d %10.4g %10.4g %10.4g %10.4g %10.4g %2d",theKnownLevels[i].FinalLevelID[j]+1,theKnownLevels[i].Eg[j],theKnownLevels[i].Pg[j],theKnownLevels[i].Pe[j],theKnownLevels[i].Icc[j],theKnownLevels[i].cumulPtot[j],theKnownLevels[i].multipolarity[j]);
+      snprintf(buffer,10000,"                                      %4d %10.4g %10.4g %10.4g %10.4g %10.4g %2d",theKnownLevels[i].FinalLevelID[j]+1,theKnownLevels[i].Eg[j],theKnownLevels[i].Pg[j],theKnownLevels[i].Pe[j],theKnownLevels[i].Icc[j],theKnownLevels[i].cumulPtot[j],theKnownLevels[i].multipolarity[j]);
       out<<buffer<<std::endl;
     }
   }
@@ -2059,7 +2079,7 @@ void NuDEXStatisticalNucleus::PrintKnownLevelsInDEGENformat(std::ostream &out){
   out<<" ########################################################################################################## "<<std::endl;
   out<<" KNOWN_LEVES_DEGEN "<<std::endl;
   out<<" NKnownLevels = "<<NKnownLevels<<std::endl;
-  char buffer[1000];
+  char buffer[10000];
 
   for(int i=0;i<NKnownLevels;i++){
     double MaxIntens=-100;
@@ -2068,9 +2088,8 @@ void NuDEXStatisticalNucleus::PrintKnownLevelsInDEGENformat(std::ostream &out){
       if(theKnownLevels[i].Pg[j]>MaxIntens){MaxIntens=theKnownLevels[i].Pg[j];}
     }
     for(int j=0;j<theKnownLevels[i].NGammas;j++){
-      //sprintf(buffer,"%10.3f %9.3f %9.3f %9.3f %9.3f %9.3f %9.3f %9.3f",theKnownLevels[i].Energy*1000.,theKnownLevels[i].spinx2/2.,2.*(int)theKnownLevels[i].parity-1,theKnownLevels[i].Eg[j]*1000.,0.,theKnownLevels[i].Pg[j]/MaxIntens*100.,0.,theKnownLevels[i].Icc[j]);
       GammaEnergy=theKnownLevels[i].Energy-theKnownLevels[theKnownLevels[i].FinalLevelID[j]].Energy;
-      sprintf(buffer,"%10.3f %9.3f %9.3f %9.3f %9.3f %9.3f %9.3f %9.3f",theKnownLevels[i].Energy*1000.,theKnownLevels[i].spinx2/2.,2.*(int)theKnownLevels[i].parity-1,GammaEnergy*1000.,0.,theKnownLevels[i].Pg[j]/MaxIntens*100.,0.,theKnownLevels[i].Icc[j]);
+      snprintf(buffer,10000,"%10.3f %9.3f %9.3f %9.3f %9.3f %9.3f %9.3f %9.3f",theKnownLevels[i].Energy*1000.,theKnownLevels[i].spinx2/2.,2.*(int)theKnownLevels[i].parity-1,GammaEnergy*1000.,0.,theKnownLevels[i].Pg[j]/MaxIntens*100.,0.,theKnownLevels[i].Icc[j]);
       out<<buffer<<std::endl;
     }
   }  
@@ -2132,10 +2151,10 @@ void NuDEXStatisticalNucleus::PrintLevelDensity(std::ostream &out){
 void NuDEXStatisticalNucleus::PrintLevelSchemeInDEGENformat(const char* fname,int MaxLevelID){
 
   std::ofstream out(fname);
-  char buffer[1000];
+  char buffer[10000];
   for(int i=0;i<NLevels;i++){
     if(theLevels[i].Energy>Ecrit && (MaxLevelID>0 && i<=MaxLevelID)){
-      sprintf(buffer,"%13.5f %17.8f %17.8f ",theLevels[i].Energy*1000.,theLevels[i].spinx2/2.,2.*(int)theLevels[i].parity-1);
+      snprintf(buffer,1000,"%13.5f %17.8f %17.8f ",theLevels[i].Energy*1000.,theLevels[i].spinx2/2.,2.*(int)theLevels[i].parity-1);
       out<<buffer<<std::endl;
     }
   }
@@ -2235,7 +2254,7 @@ void NuDEXStatisticalNucleus::PrintPSF(std::ostream &out){
     out<<"  "<<EnePSF[i];
   }
   out<<std::endl;
-  char word[1000];
+  char word[10000];
   out<<"    E          E1        M1        E2 "<<std::endl;
   for(int i=0;i<nEnePSF;i++){
     for(int j=0;j<NVals;j++){
@@ -2244,7 +2263,7 @@ void NuDEXStatisticalNucleus::PrintPSF(std::ostream &out){
       e1=thePSF->GetE1(xval,EnePSF[i]);
       m1=thePSF->GetM1(xval,EnePSF[i]);
       e2=thePSF->GetE2(xval,EnePSF[i]);
-      sprintf(word," %10.4E %10.4E %10.4E %10.4E",xval,e1,m1,e2);
+      snprintf(word,10000," %10.4E %10.4E %10.4E %10.4E",xval,e1,m1,e2);
       out<<word<<std::endl;
     }
   }
@@ -2295,7 +2314,7 @@ void NuDEXStatisticalNucleus::PrintInput01(std::ostream &out){
   out<<"PRIMARYTHCAPGAMNORM "<<PrimaryGammasIntensityNormFactor<<std::endl;
   out<<"PRIMARYGAMMASECUT "<<PrimaryGammasEcut<<std::endl;
   out<<std::endl;
-  theLD->PrintParametersInInputFileFormat(out);
+  if(theLD){theLD->PrintParametersInInputFileFormat(out);}
   thePSF->PrintPSFParametersInInputFileFormat(out);
   out<<std::endl;
   out<<"END"<<std::endl;

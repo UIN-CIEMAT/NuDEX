@@ -53,7 +53,7 @@ int main(int argc,char** argv){
   double NeutronEnergy=1.e-6; //in MeV
   double JSpin=-0.5;  // spin of the resonance
   bool parity=true;  // parity of the resonance (1)
-  double TimeWindow=10e20; //ns - gammas and electrons emitted after TimeWindow are not written in the output
+  double TimeWindow=1.e300; //ns - gammas and electrons emitted after TimeWindow are not written in the output
   //-----------------------------
   // (1) true --> positive, false --> negative. If s-wave or d-wave, same parity as ZA in ground state. If p-wave, the other parity.
   // (2) The level scheme of the compound nucleus is created up to MaxExcEnergy
@@ -201,8 +201,12 @@ int main(int argc,char** argv){
   double Sn,I0;
   theStatisticalNucleus->GetSnAndI0(Sn,I0);
   double ExcitationEnergy=Sn+(A-1.)/(double)A*NeutronEnergy;
+  if(ExcitationEnergy<=0){
+    std::cout<<" ############ Neutron capture at "<<NeutronEnergy<<" MeV in nucleus with Z = "<<Z<<" , A = "<<A-1<<" (Sn-"<<ZA+1<<" = "<<Sn<<" MeV) below threshold. Exiting ...  ############"<<std::endl;
+    return 0;
+  }
   int InitialLevel=-1;
-  if(!DoThermal){
+  if(!DoThermal || !theStatisticalNucleus->HasThermalLevel()){
     if(JSpin<0){
       if(I0<=-100){
 	std::cout<<" ############ Error in "<<__FILE__<<", line "<<__LINE__<<" ############"<<std::endl; exit(1);
